@@ -22,6 +22,13 @@
         </div>
         <h1>نظام متابعة العقود والمستخلصات</h1>
         <p class="login-sub">إدارة الصيانة · تجمع تبوك الصحي</p>
+        <label for="loginRole" class="login-label">الصلاحية</label>
+        <select id="loginRole" class="form-control login-input">
+            <option value="super">سوبر أدمن</option>
+            <option value="medical">مشرف طبي</option>
+            <option value="non_medical">مشرف غير طبي</option>
+            <option value="viewer" selected>مطلع</option>
+        </select>
         <label for="adminPassword" class="login-label">كلمة المرور</label>
         <input type="password" id="adminPassword" class="form-control login-input" placeholder="أدخل كلمة المرور" autocomplete="current-password"
                onkeydown="if(event.key==='Enter') window.adminLogin()">
@@ -88,7 +95,7 @@
                     <div class="menu-list">
                         <button onclick="window.addNewMonthSafely()">إضافة شهر جديد</button>
                         <button onclick="window.downloadBackup()">نسخة احتياطية</button>
-                        <button onclick="window.openSettings()">الإعدادات وكلمات المرور</button>
+                        <button onclick="window.openSettings()">تغيير كلمة مرور السوبر أدمن</button>
                         <button class="danger" onclick="window.systemReset()">ضبط النظام (حذف كل البيانات)</button>
                     </div>
                 </details>

@@ -1,0 +1,19 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "app_db_v2": {
+      ".read": "auth != null && (auth.token.email === 'kpi-super@ophctabuk.com' || auth.token.email === 'kpi-medical@ophctabuk.com' || auth.token.email === 'kpi-nonmedical@ophctabuk.com' || auth.token.email === 'kpi-viewer@ophctabuk.com')",
+      ".write": "auth != null && auth.token.email === 'kpi-super@ophctabuk.com'",
+      "contractors": {
+        ".write": "auth != null && (auth.token.email === 'kpi-medical@ophctabuk.com' || auth.token.email === 'kpi-nonmedical@ophctabuk.com')"
+      },
+      "contracts": {
+        "$contractId": {
+          ".write": "auth != null && ((auth.token.email === 'kpi-medical@ophctabuk.com' && (!data.exists() || data.child('type').val() === 'طبي') && (!newData.exists() || newData.child('type').val() === 'طبي')) || (auth.token.email === 'kpi-nonmedical@ophctabuk.com' && (!data.exists() || data.child('type').val() === 'غير طبي') && (!newData.exists() || newData.child('type').val() === 'غير طبي')))",
+          ".validate": "!newData.child('type').exists() || newData.child('type').val() === 'طبي' || newData.child('type').val() === 'غير طبي'"
+        }
+      }
+    }
+  }
+}
