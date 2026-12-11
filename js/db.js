@@ -89,7 +89,10 @@ export const ROLE_EMAILS = {
 
 const auth = getAuth(app);
 // الجلسة تنتهي بإغلاق التبويب (كالسلوك السابق)
-const persistenceReady = setPersistence(auth, browserSessionPersistence).catch(e => console.error(e));
+// إن رفض المتصفح هذا الوضع نوقف الدخول بدل أن تبقى الجلسة محفوظة بعد إغلاق التبويب
+const persistenceReady = setPersistence(auth, browserSessionPersistence)
+    .then(() => true)
+    .catch(e => { console.error('session persistence', e); return false; });
 
 export function roleFromUser(user) {
     if (!user || !user.email) return null;
@@ -98,7 +101,7 @@ export function roleFromUser(user) {
 }
 
 export async function signIn(role, password) {
-    await persistenceReady;
+    if (!(await persistenceReady)) throw { code: 'app/persistence-failed' };
     const cred = await signInWithEmailAndPassword(auth, ROLE_EMAILS[role], password);
     return roleFromUser(cred.user);
 }

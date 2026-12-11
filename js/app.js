@@ -14,7 +14,8 @@ const LOGIN_ERRORS = {
     'auth/wrong-password': 'كلمة المرور غير صحيحة',
     'auth/user-not-found': 'حساب هذه الصلاحية غير موجود في Firebase بعد',
     'auth/too-many-requests': 'محاولات كثيرة، حاول بعد قليل',
-    'auth/network-request-failed': 'تعذر الاتصال بالإنترنت'
+    'auth/network-request-failed': 'تعذر الاتصال بالإنترنت',
+    'app/persistence-failed': 'المتصفح يمنع الجلسة المؤقتة، جرّب متصفحاً آخر أو أوقف وضع الحظر'
 };
 
 window.adminLogin = async function() {
