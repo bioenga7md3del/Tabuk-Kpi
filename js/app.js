@@ -8,39 +8,36 @@ let appData = { contracts: {}, contractors: {}, monthNames: [] };
 window.userRole = null; // 'super', 'medical', 'non_medical', 'viewer'
 window.selectedYear = new Date().getFullYear();
 
-// --- 1. Login Logic (Updated for 4 Roles) ---
+// --- 1. Login Logic (Firebase Authentication — حساب لكل صلاحية) ---
+const LOGIN_ERRORS = {
+    'auth/invalid-credential': 'كلمة المرور غير صحيحة',
+    'auth/wrong-password': 'كلمة المرور غير صحيحة',
+    'auth/user-not-found': 'حساب هذه الصلاحية غير موجود في Firebase بعد',
+    'auth/too-many-requests': 'محاولات كثيرة، حاول بعد قليل',
+    'auth/network-request-failed': 'تعذر الاتصال بالإنترنت',
+    'app/persistence-failed': 'المتصفح يمنع الجلسة المؤقتة، جرّب متصفحاً آخر أو أوقف وضع الحظر'
+};
+
 window.adminLogin = async function() {
     const btn = document.getElementById('loginBtn');
+    const role = document.getElementById('loginRole').value;
     const pwInput = document.getElementById('adminPassword').value;
     if (!pwInput) { document.getElementById('adminPassword').focus(); return; }
     if (btn) { btn.disabled = true; btn.innerText = 'جاري التحقق...'; }
 
-    let stored = {};
-    try { stored = await DB.getPasswords(); } catch (e) { stored = {}; }
-    const passwords = {
-        super: stored.super || 'super123',
-        medical: stored.medical || 'med123',
-        non_medical: stored.non_medical || 'nonmed123',
-        viewer: stored.viewer || 'view123'
-    };
-
-    let role = null;
-    if (pwInput === passwords.super) role = 'super';
-    else if (pwInput === passwords.medical) role = 'medical';
-    else if (pwInput === passwords.non_medical) role = 'non_medical';
-    else if (pwInput === passwords.viewer) role = 'viewer';
-
-    if (!role) {
+    try {
+        const signedRole = await DB.signIn(role, pwInput);
+        if (!signedRole) throw { code: 'auth/user-not-found' };
+        await startSession(signedRole);
+    } catch (e) {
         if (btn) { btn.disabled = false; btn.innerText = 'دخول للنظام'; }
-        Swal.fire('خطأ', 'كلمة المرور غير صحيحة', 'error');
-        return;
+        Swal.fire('خطأ', LOGIN_ERRORS[e && e.code] || 'تعذر تسجيل الدخول', 'error');
     }
-    try { sessionStorage.setItem('kpi_role', role); } catch (e) {}
-    await startSession(role);
 };
 
 // بدء الجلسة (بعد التحقق من كلمة المرور، أو عند استعادة الجلسة بعد تحديث الصفحة)
 async function startSession(role) {
+    if (window.userRole) return; // الجلسة بدأت بالفعل
     window.userRole = role;
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
@@ -52,7 +49,7 @@ async function startSession(role) {
 }
 
 
-// --- إضافة الشهر الجاري تلقائياً (لكل من يملك صلاحية تعديل؛ المطلع لا يكتب) ---
+// --- إضافة الشهر الجاري تلقائياً (السوبر أدمن فقط، لأنها تعدّل شهور كل العقود) ---
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 function parseMonthName(n) {
     const [m, y] = String(n).trim().split(/\s+/);
@@ -60,7 +57,7 @@ function parseMonthName(n) {
     return (mi < 0 || !yr) ? null : yr * 12 + mi;
 }
 async function ensureCurrentMonth() {
-    if (window.userRole === 'viewer') return;
+    if (window.userRole !== 'super') return;
     try {
         const names = appData.monthNames || [];
         if (!names.length) return;
@@ -127,7 +124,7 @@ function updateUIForRole() {
     }
 }
 
-window.logout = function() { try { sessionStorage.removeItem('kpi_role'); } catch (e) {} location.reload(); };
+window.logout = async function() { try { await DB.signOutUser(); } catch (e) {} location.reload(); };
 
 // --- 2. Data Loading ---
 async function loadData() {
@@ -628,48 +625,31 @@ window.deleteContractor = async function(id) {
     }
 };
 
-// --- 6. Settings (Updated for 4 Roles) ---
+// --- 6. Settings: تغيير كلمة مرور حساب السوبر أدمن ---
+// كلمات مرور باقي الصلاحيات تُدار من Firebase Console > Authentication > Users
 window.openSettings = async function() {
     if (window.userRole !== 'super') return;
-    const stored = await DB.getPasswords();
-    const passwords = {
-        super: stored.super || 'super123',
-        medical: stored.medical || 'med123',
-        non_medical: stored.non_medical || 'nonmed123',
-        viewer: stored.viewer || 'view123'
-    };
-
-    const htmlForm = `
-        <div class="popup-form-container">
-            <div class="popup-full-width" style="text-align:center;color:#777;margin-bottom:10px;">تغيير كلمات مرور النظام</div>
-            <div class="popup-full-width"><label class="popup-label">👑 سوبر أدمن</label><input id="pwSuper" class="swal2-input" value="${passwords.super}"></div>
-            <div class="popup-full-width"><label class="popup-label">🩺 مشرف طبي</label><input id="pwMed" class="swal2-input" value="${passwords.medical}"></div>
-            <div class="popup-full-width"><label class="popup-label">🏢 مشرف غير طبي</label><input id="pwNonMed" class="swal2-input" value="${passwords.non_medical}"></div>
-            <div class="popup-full-width"><label class="popup-label">👀 مطلع (Viewer)</label><input id="pwView" class="swal2-input" value="${passwords.viewer}"></div>
-        </div>`;
-
-    const { value: formValues } = await Swal.fire({
-        title: '⚙️ إعدادات النظام',
-        html: htmlForm,
-        width: '500px',
+    const { value: pw } = await Swal.fire({
+        title: '⚙️ تغيير كلمة مرور السوبر أدمن',
+        html: `<div style="color:#777;font-size:13px;margin-bottom:8px;">كلمات مرور المشرفين والمطلع تُغيَّر من Firebase Console ← Authentication ← Users</div>
+               <input id="pwNew1" type="password" class="swal2-input" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)" autocomplete="new-password">
+               <input id="pwNew2" type="password" class="swal2-input" placeholder="أعد كتابتها" autocomplete="new-password">`,
         showCancelButton: true,
         confirmButtonText: 'حفظ',
         preConfirm: () => {
-            return {
-                super: document.getElementById('pwSuper').value,
-                medical: document.getElementById('pwMed').value,
-                non_medical: document.getElementById('pwNonMed').value,
-                viewer: document.getElementById('pwView').value
-            }
+            const p1 = document.getElementById('pwNew1').value, p2 = document.getElementById('pwNew2').value;
+            if (p1.length < 6) { Swal.showValidationMessage('6 أحرف على الأقل'); return false; }
+            if (p1 !== p2) { Swal.showValidationMessage('الكلمتان غير متطابقتين'); return false; }
+            return p1;
         }
     });
-
-    if (formValues) {
-        if(!formValues.super || !formValues.medical || !formValues.non_medical || !formValues.viewer) {
-            Swal.fire('خطأ', 'لا تترك حقول فارغة', 'error'); return;
-        }
-        await DB.savePasswords(formValues);
-        Swal.fire('تم', 'تم تحديث جميع كلمات المرور', 'success');
+    if (!pw) return;
+    try {
+        await DB.changeMyPassword(pw);
+        Swal.fire('تم', 'تم تغيير كلمة المرور', 'success');
+    } catch (e) {
+        const msg = (e && e.code === 'auth/requires-recent-login') ? 'سجّل الخروج ثم الدخول من جديد، ثم أعد المحاولة' : 'تعذر تغيير كلمة المرور';
+        Swal.fire('خطأ', msg, 'error');
     }
 };
 
@@ -978,8 +958,10 @@ document.addEventListener('keydown', e => {
 });
 
 // استعادة الجلسة بعد تحديث الصفحة (تنتهي بإغلاق التبويب)
-(function restoreSession() {
-    let role = null;
-    try { role = sessionStorage.getItem('kpi_role'); } catch (e) {}
-    if (['super', 'medical', 'non_medical', 'viewer'].includes(role)) startSession(role);
-})();
+let sessionChecked = false;
+DB.onUserChanged(user => {
+    if (sessionChecked) return;
+    sessionChecked = true;
+    const role = DB.roleFromUser(user);
+    if (role) startSession(role);
+});

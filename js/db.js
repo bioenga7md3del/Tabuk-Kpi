@@ -4,6 +4,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getDatabase, ref, set, get, update, remove, child, serverTimestamp } 
     from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence,
+    browserSessionPersistence, updatePassword }
+    from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
 // 2. إعدادات مشروعك (كما هي من ملفك)
 const firebaseConfig = {
@@ -74,28 +77,49 @@ export async function deleteData(path) {
 export function getAllData() {
     return get(ref(db, 'app_db_v2'));
 }
-// js/db.js
-// ... (نفس الكود السابق للمكتبات والإعدادات والدوال العامة) ...
+// 6. تسجيل الدخول عبر Firebase Authentication
+// لكل صلاحية حساب واحد في Firebase (Authentication > Users).
+// إن غيّرت أي بريد هنا فغيّره أيضاً في قواعد قاعدة البيانات (database.rules.json).
+export const ROLE_EMAILS = {
+    super: 'kpi-super@ophctabuk.com',
+    medical: 'kpi-medical@ophctabuk.com',
+    non_medical: 'kpi-nonmedical@ophctabuk.com',
+    viewer: 'kpi-viewer@ophctabuk.com'
+};
 
-// (أضف هذا في نهاية الملف)
+const auth = getAuth(app);
+// الجلسة تنتهي بإغلاق التبويب (كالسلوك السابق)
+// إن رفض المتصفح هذا الوضع نوقف الدخول بدل أن تبقى الجلسة محفوظة بعد إغلاق التبويب
+const persistenceReady = setPersistence(auth, browserSessionPersistence)
+    .then(() => true)
+    .catch(e => { console.error('session persistence', e); return false; });
 
-// 6. دوال إدارة كلمات المرور
-export async function getPasswords() {
-    try {
-        const snapshot = await get(child(ref(db), 'app_settings/passwords'));
-        if (snapshot.exists()) return snapshot.val();
-        // كلمات المرور الافتراضية في حال عدم وجودها في القاعدة
-        return { super: 'super123', admin: 'admin123' };
-    } catch (error) {
-        console.error("خطأ في جلب كلمات المرور", error);
-        return { super: 'super123', admin: 'admin123' };
-    }
+export function roleFromUser(user) {
+    if (!user || !user.email) return null;
+    const email = user.email.toLowerCase();
+    return Object.keys(ROLE_EMAILS).find(r => ROLE_EMAILS[r] === email) || null;
 }
 
-export async function savePasswords(passwords) {
-    return set(ref(db, 'app_settings/passwords'), passwords);
+export async function signIn(role, password) {
+    if (!(await persistenceReady)) throw { code: 'app/persistence-failed' };
+    const cred = await signInWithEmailAndPassword(auth, ROLE_EMAILS[role], password);
+    return roleFromUser(cred.user);
 }
 
+export function signOutUser() {
+    return signOut(auth);
+}
+
+// يُستدعى مرة واحدة عند فتح الصفحة لاستعادة الجلسة إن وُجدت
+export function onUserChanged(callback) {
+    return onAuthStateChanged(auth, callback);
+}
+
+// تغيير كلمة مرور الحساب المسجّل حالياً
+export function changeMyPassword(newPassword) {
+    if (!auth.currentUser) return Promise.reject(new Error('not-signed-in'));
+    return updatePassword(auth.currentUser, newPassword);
+}
 
 // 7. ختم زمني من السيرفر (يُستخدم في تسجيل وقت تحديث المستخلص)
 export function serverTs() {
