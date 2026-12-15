@@ -226,7 +226,7 @@ const FULL_FIELDS = ['extract', 'claim', 'receipt', 'invoice', 'letter', 'review
 const FIELDS_BY_STAGE = {
     '':             ['link', 'notes'],
     at_site:        ['extract', 'link', 'notes'],
-    at_maintenance: ['extract', 'reviewer', 'link', 'notes'],
+    at_maintenance: ['extract', 'claim', 'invoice', 'reviewer', 'link', 'notes'],
     received:       FULL_FIELDS,
     at_finance:     FULL_FIELDS,
     returned:       ['extract', 'reviewer', 'link', 'notes']
