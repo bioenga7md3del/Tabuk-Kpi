@@ -27,7 +27,7 @@ export function openPrintPage(appData, selectedYear, userRole, selectedIds = nul
             const matchName = (cTitle).toLowerCase().includes(sHosp);
             const matchCont = cName.toLowerCase().includes(sCont);
             const matchType = (filterType === 'all' || r.type === filterType);
-            const matchClaim = sClaim === "" || (r.months || []).some(m => m && m.claimNum && m.claimNum.toString().includes(sClaim));
+            const matchClaim = sClaim === "" || (r.months || []).some(m => m && [m.claimNum, m.receiptNum].some(v => v && v.toString().includes(sClaim)));
             
             let showContract = true;
             if (r.startDate) { 
