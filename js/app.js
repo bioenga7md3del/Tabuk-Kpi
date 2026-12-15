@@ -258,8 +258,9 @@ window.handleKpiCell = async function(contractId, monthIndex) {
             <div class="next-hint" id="nextHint"></div></div>
         <div><label class="popup-label" id="lblExtract">رقم المستخلص</label><input id="swalExtract" class="swal2-input" value="${E(cur.extractNo)}"></div>
         <div><label class="popup-label" id="lblClaim">رقم الشحنة (المطالبة)</label><input id="swalClaim" class="swal2-input" value="${E(cur.claimNum)}"></div>
+        <div><label class="popup-label" id="lblReceipt">رقم الاستلام</label><input id="swalReceipt" class="swal2-input" value="${E(cur.receiptNum)}"></div>
         <div><label class="popup-label">رقم الفاتورة</label><input id="swalInvoice" class="swal2-input" value="${E(cur.invoiceNum || cur.invoiceNo)}"></div>
-        <div><label class="popup-label">رقم الخطاب</label><input id="swalLetter" class="swal2-input" value="${E(cur.letterNum)}"></div>
+        <div class="popup-full-width"><label class="popup-label">رقم الخطاب</label><input id="swalLetter" class="swal2-input" value="${E(cur.letterNum)}"></div>
         <div class="popup-full-width"><label class="popup-label" id="lblReviewer">اسم المراجع</label><input id="swalReviewer" class="swal2-input" value="${E(cur.reviewerName)}"></div>
         <div class="popup-full-width"><label class="popup-label">رابط المستند</label><input id="swalLink" class="swal2-input" value="${E(cur.docLink)}" placeholder="https://"></div>
         <div class="popup-full-width"><label class="popup-label" id="lblReturn">ملاحظات / سبب الإعادة</label><textarea id="swalReturn" class="swal2-textarea" style="height:64px">${E(cur.returnNotes)}</textarea></div>
@@ -273,6 +274,7 @@ window.handleKpiCell = async function(contractId, monthIndex) {
         $('lblReviewer').classList.toggle('required', NEEDS_REVIEWER.includes(st));
         $('lblExtract').classList.toggle('required', NEEDS_NUMBERS.includes(st));
         $('lblClaim').classList.toggle('required', NEEDS_NUMBERS.includes(st));
+        $('lblReceipt').classList.toggle('required', NEEDS_NUMBERS.includes(st));
         $('lblReturn').classList.toggle('required', st === 'returned');
         const nx = nextStageOf(st);
         $('nextHint').innerHTML = nx ? `الخطوة التالية: <a data-go="${nx}">${UI.STAGES[nx].label}</a>` : '';
@@ -298,11 +300,12 @@ window.handleKpiCell = async function(contractId, monthIndex) {
         },
         preConfirm: () => {
             const v = id => $(id).value.trim();
-            const f = { stage: v('swalStage'), extractNo: v('swalExtract'), claimNum: v('swalClaim'), invoiceNo: v('swalInvoice'),
+            const f = { stage: v('swalStage'), extractNo: v('swalExtract'), claimNum: v('swalClaim'), receiptNum: v('swalReceipt'), invoiceNo: v('swalInvoice'),
                         letterNum: v('swalLetter'), reviewerName: v('swalReviewer'), docLink: v('swalLink'), returnNotes: v('swalReturn') };
             if (NEEDS_REVIEWER.includes(f.stage) && !f.reviewerName) { Swal.showValidationMessage('اكتب اسم المراجع'); return false; }
             if (NEEDS_NUMBERS.includes(f.stage) && !f.extractNo) { Swal.showValidationMessage('رقم المستخلص مطلوب قبل الرفع للمالية'); return false; }
             if (NEEDS_NUMBERS.includes(f.stage) && !f.claimNum) { Swal.showValidationMessage('رقم الشحنة (المطالبة) مطلوب قبل الرفع للمالية'); return false; }
+            if (NEEDS_NUMBERS.includes(f.stage) && !f.receiptNum) { Swal.showValidationMessage('رقم الاستلام مطلوب قبل الرفع للمالية'); return false; }
             if (f.stage === 'at_finance' && !['received', 'at_finance'].includes(curStage)) { Swal.showValidationMessage('لا يمكن الرفع للمالية قبل استلام الشحنة'); return false; }
             if (f.stage === 'returned' && !f.returnNotes) { Swal.showValidationMessage('اكتب سبب الإعادة في الملاحظات'); return false; }
             if (f.docLink && !/^https?:\/\//i.test(f.docLink)) { Swal.showValidationMessage('رابط المستند يجب أن يبدأ بـ http أو https'); return false; }

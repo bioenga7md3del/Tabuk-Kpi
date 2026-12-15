@@ -135,6 +135,7 @@ function cellTip(md, stage) {
     const lines = [S.label];
     if (md.extractNo) lines.push(`رقم المستخلص: ${md.extractNo}`);
     if (md.claimNum) lines.push(`رقم الشحنة/المطالبة: ${md.claimNum}`);
+    if (md.receiptNum) lines.push(`رقم الاستلام: ${md.receiptNum}`);
     if (md.invoiceNo) lines.push(`رقم الفاتورة: ${md.invoiceNo}`);
     if (md.letterNum) lines.push(`رقم الخطاب: ${md.letterNum}`);
     if (md.reviewerName) lines.push(`المراجع: ${md.reviewerName}`);
@@ -228,7 +229,7 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
     const filtered = rows.filter(r => {
         const cName = contractors[r.contractorId]?.name || "";
         const cTitle = r.contractName || r.hospital || "";
-        const hasClaim = sClaim === "" || (r.months || []).some(m => m && [m.claimNum, m.extractNo, m.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim)));
+        const hasClaim = sClaim === "" || (r.months || []).some(m => m && [m.claimNum, m.receiptNum, m.extractNo, m.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim)));
         const hasStage = sStage === "all" || yearCells(r, monthNames, selectedYear).some(m => getStage(m) === sStage);
         let showContract = true;
         if (r.startDate) { const startYear = new Date(r.startDate).getFullYear(); if (startYear > selectedYear) showContract = false; }
@@ -317,7 +318,7 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
                 else if (isDuringExtension) classes.push('per-ext');
                 else if (isClosingPeriod) classes.push('per-closing');
                 if (isCurrentMonth) classes.push('cur-month');
-                if (sClaim !== "" && [md.claimNum, md.extractNo, md.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim))) classes.push('hl-claim');
+                if (sClaim !== "" && [md.claimNum, md.receiptNum, md.extractNo, md.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim))) classes.push('hl-claim');
 
                 const canClick = (userRole !== 'viewer') && canEditFunc(userRole, row.type) && !isBeforeContract && !isCurrentMonth;
                 if (canClick) classes.push('clickable');
@@ -421,6 +422,7 @@ export function exportToExcel(appData, userRole, selectedYear) {
                 'المرحلة': stage ? STAGES[stage].label : (cellDate.getTime() === currentMonthStart.getTime() ? 'الشهر الجاري' : 'لم يُرفع'),
                 'رقم المستخلص': md.extractNo || '',
                 'رقم الشحنة (المطالبة)': md.claimNum || '',
+                'رقم الاستلام': md.receiptNum || '',
                 'رقم الفاتورة': md.invoiceNo || md.invoiceNum || '',
                 'رقم الخطاب': md.letterNum || '',
                 'المراجع': md.reviewerName || '',
