@@ -321,9 +321,12 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
                 if (sClaim !== "" && [md.claimNum, md.receiptNum, md.extractNo, md.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim))) classes.push('hl-claim');
 
                 const canClick = (userRole !== 'viewer') && canEditFunc(userRole, row.type) && !isBeforeContract && !isCurrentMonth;
-                if (canClick) classes.push('clickable');
+                // من لا يملك التعديل يقدر يفتح التفاصيل للقراءة فقط (مفيد على الموبايل حيث لا يظهر التلميح)
+                const canView = !canClick && !isBeforeContract;
+                if (canClick || canView) classes.push('clickable');
                 const outline = (sStage !== "all" && stage === sStage) ? ` style="box-shadow: inset 0 0 0 2px ${STAGES[sStage].color}"` : '';
-                const clickAttr = canClick ? `onclick="window.handleKpiCell('${row.id}', ${originalIndex})"` : '';
+                const clickAttr = canClick ? `onclick="window.handleKpiCell('${row.id}', ${originalIndex})"`
+                                : canView ? `onclick="window.viewKpiCell('${row.id}', ${originalIndex})"` : '';
 
                 html += `<td class="${classes.join(' ')}"${outline} ${clickAttr} data-tip="${esc(ti)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">` +
                         `<span class="pill ${pillCls}">${svg(icon)}</span>${sub ? `<span class="cell-sub">${esc(sub)}</span>` : ''}</td>`;
