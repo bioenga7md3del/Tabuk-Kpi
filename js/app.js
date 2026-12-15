@@ -221,6 +221,16 @@ function findDuplicateClaim(claimNum, exceptContractId, exceptIndex) {
 const STAGE_FLOW = ['', 'at_site', 'at_maintenance', 'received', 'at_finance'];
 const NEEDS_REVIEWER = ['at_maintenance', 'at_finance', 'returned', 'received'];
 const NEEDS_NUMBERS = ['at_finance', 'received'];
+// الخانات التي تظهر في نافذة المستخلص حسب المرحلة
+const FULL_FIELDS = ['extract', 'claim', 'receipt', 'invoice', 'letter', 'reviewer', 'link', 'notes'];
+const FIELDS_BY_STAGE = {
+    '':             ['link', 'notes'],
+    at_site:        ['extract', 'link', 'notes'],
+    at_maintenance: ['extract', 'reviewer', 'link', 'notes'],
+    received:       FULL_FIELDS,
+    at_finance:     FULL_FIELDS,
+    returned:       ['extract', 'reviewer', 'link', 'notes']
+};
 
 function nextStageOf(cur) {
     if (cur === 'returned') return 'at_maintenance';
@@ -256,18 +266,21 @@ window.handleKpiCell = async function(contractId, monthIndex) {
             <div class="stepper" id="stepper">${stepper}</div>
             <input type="hidden" id="swalStage" value="${curStage}">
             <div class="next-hint" id="nextHint"></div></div>
-        <div><label class="popup-label" id="lblExtract">رقم المستخلص</label><input id="swalExtract" class="swal2-input" value="${E(cur.extractNo)}"></div>
-        <div><label class="popup-label" id="lblClaim">رقم الشحنة (المطالبة)</label><input id="swalClaim" class="swal2-input" value="${E(cur.claimNum)}"></div>
-        <div><label class="popup-label" id="lblReceipt">رقم الاستلام</label><input id="swalReceipt" class="swal2-input" value="${E(cur.receiptNum)}"></div>
-        <div><label class="popup-label">رقم الفاتورة</label><input id="swalInvoice" class="swal2-input" value="${E(cur.invoiceNum || cur.invoiceNo)}"></div>
-        <div class="popup-full-width"><label class="popup-label">رقم الخطاب</label><input id="swalLetter" class="swal2-input" value="${E(cur.letterNum)}"></div>
-        <div class="popup-full-width"><label class="popup-label" id="lblReviewer">اسم المراجع</label><input id="swalReviewer" class="swal2-input" value="${E(cur.reviewerName)}"></div>
-        <div class="popup-full-width"><label class="popup-label">رابط المستند</label><input id="swalLink" class="swal2-input" value="${E(cur.docLink)}" placeholder="https://"></div>
-        <div class="popup-full-width"><label class="popup-label" id="lblReturn">ملاحظات / سبب الإعادة</label><textarea id="swalReturn" class="swal2-textarea" style="height:64px">${E(cur.returnNotes)}</textarea></div>
+        <div data-field="extract"><label class="popup-label" id="lblExtract">رقم المستخلص</label><input id="swalExtract" class="swal2-input" value="${E(cur.extractNo)}"></div>
+        <div data-field="claim"><label class="popup-label" id="lblClaim">رقم الشحنة (المطالبة)</label><input id="swalClaim" class="swal2-input" value="${E(cur.claimNum)}"></div>
+        <div data-field="receipt"><label class="popup-label" id="lblReceipt">رقم الاستلام</label><input id="swalReceipt" class="swal2-input" value="${E(cur.receiptNum)}"></div>
+        <div data-field="invoice"><label class="popup-label">رقم الفاتورة</label><input id="swalInvoice" class="swal2-input" value="${E(cur.invoiceNum || cur.invoiceNo)}"></div>
+        <div data-field="letter" class="popup-full-width"><label class="popup-label">رقم الخطاب</label><input id="swalLetter" class="swal2-input" value="${E(cur.letterNum)}"></div>
+        <div data-field="reviewer" class="popup-full-width"><label class="popup-label" id="lblReviewer">اسم المراجع</label><input id="swalReviewer" class="swal2-input" value="${E(cur.reviewerName)}"></div>
+        <div data-field="link" class="popup-full-width"><label class="popup-label">رابط المستند</label><input id="swalLink" class="swal2-input" value="${E(cur.docLink)}" placeholder="https://"></div>
+        <div data-field="notes" class="popup-full-width"><label class="popup-label" id="lblReturn">ملاحظات / سبب الإعادة</label><textarea id="swalReturn" class="swal2-textarea" style="height:64px">${E(cur.returnNotes)}</textarea></div>
         ${histHtml}
     </div>`;
 
     const $ = id => document.getElementById(id);
+    // الخانات اللي فيها بيانات محفوظة تفضل ظاهرة في كل المراحل
+    const savedFields = { extract: cur.extractNo, claim: cur.claimNum, receipt: cur.receiptNum, invoice: cur.invoiceNum || cur.invoiceNo,
+                          letter: cur.letterNum, reviewer: cur.reviewerName, link: cur.docLink, notes: cur.returnNotes };
     const refreshForm = () => {
         const st = $('swalStage').value;
         document.querySelectorAll('#stepper .step').forEach(el => el.classList.toggle('selected', el.dataset.stage === st));
@@ -279,6 +292,11 @@ window.handleKpiCell = async function(contractId, monthIndex) {
         const nx = nextStageOf(st);
         $('nextHint').innerHTML = nx ? `الخطوة التالية: <a data-go="${nx}">${UI.STAGES[nx].label}</a>` : '';
         if (NEEDS_REVIEWER.includes(st) && !$('swalReviewer').value.trim()) $('swalReviewer').value = lsGet('kpi_last_reviewer');
+        // إظهار الخانات المطلوبة لهذه المرحلة فقط (والخانة اللي فيها بيانات تفضل ظاهرة)
+        const wanted = FIELDS_BY_STAGE[st] || FIELDS_BY_STAGE[''];
+        document.querySelectorAll('#swalForm [data-field]').forEach(el => {
+            el.style.display = (wanted.includes(el.dataset.field) || savedFields[el.dataset.field]) ? '' : 'none';
+        });
     };
 
     let dupAccepted = null;
@@ -294,9 +312,9 @@ window.handleKpiCell = async function(contractId, monthIndex) {
             $('nextHint').addEventListener('click', e => { const a = e.target.closest('a[data-go]'); if (!a) return; $('swalStage').value = a.dataset.go; refreshForm(); });
             $('swalForm').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); Swal.clickConfirm(); } });
             refreshForm();
-            const st = $('swalStage').value;
-            const focusId = NEEDS_REVIEWER.includes(st) && !$('swalReviewer').value.trim() ? 'swalReviewer' : (!$('swalExtract').value ? 'swalExtract' : 'swalClaim');
-            const el = $(focusId); if (el) el.focus();
+            // التركيز على أول خانة ظاهرة فاضية
+            const vis = Array.from(document.querySelectorAll('#swalForm [data-field]')).filter(el => el.style.display !== 'none').map(el => el.querySelector('input, textarea'));
+            const el = vis.find(i => i && !i.value.trim()) || vis[0]; if (el) el.focus();
         },
         preConfirm: () => {
             const v = id => $(id).value.trim();
@@ -348,6 +366,40 @@ window.handleKpiCell = async function(contractId, monthIndex) {
     row.months[monthIndex] = localRec;
     refreshView();
     UI.showToast("تم التحديث");
+};
+
+// --- عرض تفاصيل المستخلص للقراءة فقط (للمطلع، أو لمن لا يملك تعديل هذا العقد، أو للشهر الجاري المقفل) ---
+window.viewKpiCell = function(contractId, monthIndex) {
+    const row = appData.contracts[contractId]; if (!row) return;
+    const E = UI.esc;
+    const monthName = appData.monthNames[monthIndex] || '';
+    const cur = (row.months && row.months[monthIndex]) ? row.months[monthIndex] : {};
+    const st = UI.getStage(cur);
+    const S = st ? UI.STAGES[st] : null;
+    const items = [
+        ['رقم المستخلص', cur.extractNo], ['رقم الشحنة (المطالبة)', cur.claimNum], ['رقم الاستلام', cur.receiptNum],
+        ['رقم الفاتورة', cur.invoiceNum || cur.invoiceNo], ['رقم الخطاب', cur.letterNum], ['اسم المراجع', cur.reviewerName],
+        ['ملاحظات / سبب الإعادة', cur.returnNotes]
+    ].filter(([, v]) => v);
+    const link = cur.docLink && /^https?:\/\//i.test(cur.docLink)
+        ? `<div class="view-row"><span>رابط المستند</span><a href="${E(cur.docLink)}" target="_blank" rel="noopener">فتح المستند</a></div>` : '';
+    const hist = Object.values(cur.history || {}).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 6);
+    const stageName = k => k ? UI.STAGES[k].label : 'لم يُرفع';
+    const histHtml = hist.length ? `<div class="claim-history" style="margin-top:12px">${hist.map(h =>
+        `<div>${new Date(h.at).toLocaleString('ar-SA', { dateStyle: 'short', timeStyle: 'short' })} — ${E(stageName(h.from))} ← <b>${E(stageName(h.to))}</b> — ${E(h.by || '-')}</div>`).join('')}</div>` : '';
+    const locked = UI.isCurrentMonthName(monthName) ? '<div class="view-note">الشهر الجاري مقفل للتعديل حتى نهايته</div>' : '';
+
+    Swal.fire({
+        title: `${E(row.contractName || row.hospital || '')} — ${E(monthName)}`,
+        html: `<div class="view-box">
+            <div class="view-stage"><span class="pill ${st ? 'st-' + st : 'st-late'}">${UI.svg(S ? S.icon : 'x')}</span><b>${S ? S.label : 'لم يُرفع'}</b></div>
+            ${items.map(([k, v]) => `<div class="view-row"><span>${k}</span><b>${E(v)}</b></div>`).join('')}${link}
+            ${!items.length && !link ? '<div class="view-note">لا توجد بيانات مسجلة لهذا الشهر</div>' : ''}
+            ${cur.updatedAt ? `<div class="view-note">آخر تحديث: ${new Date(cur.updatedAt).toLocaleString('ar-SA', { dateStyle: 'short', timeStyle: 'short' })}${cur.updatedBy ? ' (' + E(cur.updatedBy) + ')' : ''}</div>` : ''}
+            ${locked}${histHtml}</div>`,
+        width: '520px',
+        confirmButtonText: 'إغلاق'
+    });
 };
 
 // --- تحديث جماعي: نقل عدة عقود لنفس المرحلة في شهر واحد ---
@@ -713,13 +765,25 @@ window.downloadBackup = async function(isAuto = false) {
         const a = document.createElement('a'); a.href = url; a.download = `KPI_Backup_${new Date().toISOString().slice(0,10)}.json`;
         document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
         if (!isAuto) UI.showToast("تم التحميل ✅");
-        if (isAuto) localStorage.setItem('last_auto_backup', new Date().toDateString());
+        lsSet('last_auto_backup', new Date().toDateString()); // أي تحميل ناجح يكفي لليوم
     } catch (error) { console.error(error); }
 };
 
+// تذكير يومي بالنسخة الاحتياطية بدل التحميل التلقائي (التحميل يتم فقط لما المستخدم يوافق)
 function checkAutoBackup() {
-    const last = localStorage.getItem('last_auto_backup');
-    if (last !== new Date().toDateString()) setTimeout(() => window.downloadBackup(true), 5000);
+    const today = new Date().toDateString();
+    if (lsGet('last_auto_backup') === today || lsGet('backup_reminder_dismissed') === today) return;
+    setTimeout(async () => {
+        if (Swal.isVisible()) return; // ما نقاطعش نافذة مفتوحة
+        const r = await Swal.fire({
+            toast: true, position: 'bottom-start', icon: 'info',
+            title: 'لم تُحمَّل نسخة احتياطية اليوم',
+            showConfirmButton: true, confirmButtonText: 'تحميل النسخة',
+            showCancelButton: true, cancelButtonText: 'لاحقًا'
+        });
+        if (r.isConfirmed) window.downloadBackup();
+        else lsSet('backup_reminder_dismissed', today);
+    }, 3000);
 }
 
 // --- 8. UI Helpers ---
