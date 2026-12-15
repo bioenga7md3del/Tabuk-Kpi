@@ -3,6 +3,7 @@ import * as DB from './db.js';
 import * as UI from './ui.js';
 // أضف السطر ده في الأول مع الـ imports
 import * as PrintSystem from './print.js';
+import * as KPI from './kpi.js';
 
 let appData = { contracts: {}, contractors: {}, monthNames: [] };
 window.userRole = null; // 'super', 'medical', 'non_medical', 'viewer'
@@ -46,7 +47,7 @@ async function startSession(role) {
     document.getElementById('dashboard').style.display = 'block';
     updateUIForRole();
     setLoading(true);
-    try { await loadData(); await ensureCurrentMonth(); } finally { setLoading(false); }
+    try { await loadData(); await ensureCurrentMonth(); await loadSla(); } finally { setLoading(false); }
     refreshView();
     if (window.userRole === 'super') checkAutoBackup();
 }
@@ -89,6 +90,12 @@ async function ensureCurrentMonth() {
         appData = await DB.getData('app_db_v2') || appData;
         UI.showToast('تمت إضافة الشهر الجاري: ' + nameOf(cur));
     } catch (e) { console.error('ensureCurrentMonth', e); }
+}
+
+// مهلة رفع المستخلص للمالية (الافتراضي 30 يوم، تتغير من الإعدادات)
+window.slaDays = 30;
+async function loadSla() {
+    try { const v = parseInt(await DB.getData('app_settings/slaDays'), 10); if (v >= 1 && v <= 365) window.slaDays = v; } catch (e) {}
 }
 
 function setLoading(on) { const o = document.getElementById('loadingOverlay'); if (o) o.style.display = on ? 'flex' : 'none'; }
@@ -155,6 +162,7 @@ window.refreshView = function() {
     const activeTab = document.querySelector('.tab-content.active');
     if (activeTab && activeTab.id === 'tab-contracts') window.renderCards('contract');
     if (activeTab && activeTab.id === 'tab-contractors') window.renderCards('contractor');
+    if (activeTab && activeTab.id === 'tab-kpi') window.renderKpiTab();
 
     UI.checkNotifications(appData.contracts);
 };
@@ -710,6 +718,8 @@ window.openSettings = async function() {
             <div class="popup-full-width"><label class="popup-label">🩺 مشرف طبي</label><input id="pwMed" class="swal2-input" value="${passwords.medical}"></div>
             <div class="popup-full-width"><label class="popup-label">🏢 مشرف غير طبي</label><input id="pwNonMed" class="swal2-input" value="${passwords.non_medical}"></div>
             <div class="popup-full-width"><label class="popup-label">👀 مطلع (Viewer)</label><input id="pwView" class="swal2-input" value="${passwords.viewer}"></div>
+            <div class="popup-full-width" style="text-align:center;color:#777;margin-top:10px;">المؤشرات</div>
+            <div class="popup-full-width"><label class="popup-label">مهلة رفع المستخلص للمالية (يوم من نهاية الشهر)</label><input id="slaInput" type="number" min="1" max="365" class="swal2-input" value="${window.slaDays || 30}"></div>
         </div>`;
 
     const { value: formValues } = await Swal.fire({
@@ -719,21 +729,32 @@ window.openSettings = async function() {
         showCancelButton: true,
         confirmButtonText: 'حفظ',
         preConfirm: () => {
+            const sla = parseInt(document.getElementById('slaInput').value, 10);
+            if (!(sla >= 1 && sla <= 365)) { Swal.showValidationMessage('المهلة لازم تكون رقم من 1 لـ 365 يوم'); return false; }
             return {
-                super: document.getElementById('pwSuper').value,
-                medical: document.getElementById('pwMed').value,
-                non_medical: document.getElementById('pwNonMed').value,
-                viewer: document.getElementById('pwView').value
-            }
+                passwords: {
+                    super: document.getElementById('pwSuper').value,
+                    medical: document.getElementById('pwMed').value,
+                    non_medical: document.getElementById('pwNonMed').value,
+                    viewer: document.getElementById('pwView').value
+                },
+                sla
+            };
         }
     });
 
     if (formValues) {
-        if(!formValues.super || !formValues.medical || !formValues.non_medical || !formValues.viewer) {
+        const pw = formValues.passwords;
+        if(!pw.super || !pw.medical || !pw.non_medical || !pw.viewer) {
             Swal.fire('خطأ', 'لا تترك حقول فارغة', 'error'); return;
         }
-        await DB.savePasswords(formValues);
-        Swal.fire('تم', 'تم تحديث جميع كلمات المرور', 'success');
+        await DB.savePasswords(pw);
+        if (formValues.sla !== (window.slaDays || 30)) {
+            await DB.saveData('app_settings/slaDays', formValues.sla);
+            window.slaDays = formValues.sla;
+            refreshView();
+        }
+        Swal.fire('تم', 'تم حفظ الإعدادات', 'success');
     }
 };
 
@@ -810,13 +831,33 @@ window.switchTab = function(tabName) {
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById(`tab-${tabName}`).classList.add('active');
-    const navItems = document.querySelectorAll('.nav-item');
-    if(tabName==='table') navItems[0].classList.add('active');
-    if(tabName==='contracts') navItems[1].classList.add('active');
-    if(tabName==='contractors') navItems[2].classList.add('active');
-    
+    const nav = document.querySelector(`.nav-item[data-tab="${tabName}"]`); if (nav) nav.classList.add('active');
+
     if (tabName === 'contracts') window.renderCards('contract');
     if (tabName === 'contractors') window.renderCards('contractor');
+    if (tabName === 'kpi') window.renderKpiTab();
+};
+
+// --- تاب المؤشرات ---
+window.renderKpiTab = function() {
+    const ySel = document.getElementById('kpiYear'), tSel = document.getElementById('kpiType');
+    const box = document.getElementById('kpiContent');
+    if (!ySel || !tSel || !box) return;
+    // السنوات المتاحة (تتملأ أول مرة، وتبدأ بالسنة المختارة في الجدول)
+    const years = KPI.availableYears(appData);
+    if (ySel.options.length !== years.length) {
+        const keep = ySel.value || String(window.selectedYear);
+        ySel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+        ySel.value = years.map(String).includes(keep) ? keep : String(years[0] || '');
+    }
+    // المشرف يشوف نوعه بس
+    if (window.userRole === 'medical' || window.userRole === 'non_medical') {
+        tSel.value = window.userRole === 'medical' ? 'طبي' : 'غير طبي'; tSel.disabled = true;
+    }
+    const sla = window.slaDays || 30;
+    document.getElementById('kpiSla').innerText = `المهلة: ${sla} يوم من نهاية الشهر`;
+    const k = KPI.computeKpis(appData, { userRole: window.userRole, year: parseInt(ySel.value, 10), type: tSel.value, slaDays: sla });
+    KPI.renderKpis(box, k);
 };
 
 window.renderCards = function(type) { UI.renderCards(appData, type); };
