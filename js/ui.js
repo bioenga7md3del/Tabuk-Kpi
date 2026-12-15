@@ -226,6 +226,22 @@ function countLate(row, monthNames, currentMonthStart, start) {
     return late;
 }
 
+// نسبة الالتزام للعقد: الشهور المرفوعة للمالية ÷ الشهور المنتهية من بداية العقد (كل السنين)
+function countCompliance(row, monthNames, currentMonthStart, start) {
+    let eligible = 0, sent = 0;
+    monthNames.forEach((mName, idx) => {
+        const [mAr, mYear] = String(mName).split(' '); const mIdx = AR_M.indexOf(mAr);
+        if (mIdx < 0) return;
+        const cellDate = new Date(parseInt(mYear), mIdx, 1);
+        if (cellDate < start || cellDate >= currentMonthStart) return;
+        eligible++;
+        const m = (row.months || [])[idx];
+        if (m && m.financeStatus === 'sent') sent++;
+    });
+    return eligible ? Math.round((sent / eligible) * 100) : null;
+}
+const rateCls = v => v === null ? '' : v >= 80 ? 'rate-good' : v >= 50 ? 'rate-mid' : 'rate-bad';
+
 // بيانات خلية شهر واحد (تُستخدم في الجدول وفي كروت الموبايل)
 function buildCell(row, col, d, ctx) {
     const { currentMonthStart, userRole, canEditFunc, sClaim, sStage } = ctx;
@@ -301,12 +317,14 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
     const filteredColumns = [];
     if (monthNames) monthNames.forEach((mName, i) => { if (mName.includes(selectedYear)) filteredColumns.push({ name: mName, index: i }); });
 
-    let hHTML = `<th class="sticky-col-1">اسم العقد</th><th class="sticky-col-2">النوع</th><th class="sticky-col-3">المقاول</th><th style="min-width:56px">تأخير</th>`;
+    let hHTML = `<th class="sticky-col-1">اسم العقد</th><th class="sticky-col-2">النوع</th><th class="sticky-col-3">المقاول</th><th style="min-width:56px">تأخير</th>` +
+                `<th style="min-width:70px" title="الشهور المرفوعة للمالية من إجمالي الشهور المنتهية منذ بداية العقد">الالتزام</th>`;
     if (filteredColumns.length > 0) filteredColumns.forEach(col => hHTML += `<th class="${col.name === currentMonthName ? 'th-current' : ''}" style="min-width:92px">${col.name}</th>`); else hHTML += `<th>-</th>`;
     hHTML += `<th style="min-width:160px">ملاحظات</th>`;
     hRow.innerHTML = hHTML;
 
     tbody.innerHTML = '';
+    const tfoot = document.getElementById('tableFoot'); if (tfoot) tfoot.innerHTML = '';
     if (mobile) mobile.innerHTML = '';
     let rows = Object.entries(contracts).map(([id, val]) => ({...val, id}));
 
@@ -315,7 +333,7 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
 
     const countEl = document.getElementById('resultCount');
     const emptyMsg = msg => {
-        tbody.innerHTML = `<tr><td colspan="15" class="empty-state">${msg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${filteredColumns.length + 6}" class="empty-state">${msg}</td></tr>`;
         if (mobile) mobile.innerHTML = `<div class="empty-state">${msg}</div>`;
     };
     if (rows.length === 0) { emptyMsg('لا توجد عقود بعد'); if (countEl) countEl.innerText = ''; return []; }
@@ -329,7 +347,8 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
         if (r.startDate) { const startYear = new Date(r.startDate).getFullYear(); if (startYear > selectedYear) showContract = false; }
         return (cTitle).toLowerCase().includes(sHosp) && cName.toLowerCase().includes(sCont) && (filter === 'all' || r.type === filter) && hasClaim && hasStage && showContract;
     });
-    base.forEach(r => { r._d = contractDates(r); r._late = countLate(r, monthNames || [], currentMonthStart, r._d.start); });
+    base.forEach(r => { r._d = contractDates(r); r._late = countLate(r, monthNames || [], currentMonthStart, r._d.start);
+                        r._rate = countCompliance(r, monthNames || [], currentMonthStart, r._d.start); });
 
     // فلتر كروت الإحصائيات (متأخرة / سارية / منتهية)
     const shown = base.filter(r => !cardFilter || (cardFilter === 'late' ? r._late > 0 : contractGroup(r) === cardFilter));
@@ -364,6 +383,7 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
             <td class="sticky-col-2" data-tip="${esc(contractTip)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">${tagHtml}</td>
             <td class="sticky-col-3">${esc(cName)}</td>
             <td>${lateHtml}</td>
+            <td><span class="rate-badge ${rateCls(row._rate)}">${row._rate === null ? '—' : row._rate + '%'}</span></td>
         `;
 
         const mCells = [];
@@ -385,12 +405,34 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
         tbody.appendChild(tr);
 
         mobileHtml.push(`<div class="m-card ${typeCls}">
-            <div class="m-head"><div class="m-title">${esc(cTitle)}</div>${lateHtml}</div>
+            <div class="m-head"><div class="m-title">${esc(cTitle)}</div><span class="m-badges"><span class="rate-badge ${rateCls(row._rate)}" title="نسبة الالتزام">${row._rate === null ? '—' : row._rate + '%'}</span>${lateHtml}</span></div>
             <div class="m-sub">${tagHtml}<span class="badge ${st.badge}">${st.text}</span><span>${esc(cName)}</span></div>
             <div class="m-grid">${mCells.join('') || '<div class="m-empty">لا توجد شهور في هذه السنة</div>'}</div>
         </div>`);
     });
     if (mobile) mobile.innerHTML = mobileHtml.join('');
+
+    // صف الإجمالي: كام عقد رفع مستخلص كل شهر (من العقود المعروضة)
+    if (tfoot && filteredColumns.length > 0) {
+        let allE = 0, allS = 0;
+        const monthCells = filteredColumns.map(col => {
+            const [mAr, mYear] = col.name.split(' ');
+            const cellDate = new Date(parseInt(mYear), AR_M.indexOf(mAr), 1);
+            if (cellDate.getTime() >= currentMonthStart.getTime()) return `<td class="foot-cell"><small>الشهر الجاري</small></td>`;
+            let e = 0, s = 0;
+            shown.forEach(r => { if (cellDate < r._d.start) return; e++; const m = (r.months || [])[col.index]; if (m && m.financeStatus === 'sent') s++; });
+            allE += e; allS += s;
+            if (!e) return `<td class="foot-cell">—</td>`;
+            const p = Math.round((s / e) * 100);
+            return `<td class="foot-cell" title="مرفوع للمالية ${s} من ${e} عقد"><b class="rate-badge ${rateCls(p)}">${p}%</b><small>${s} من ${e}</small></td>`;
+        }).join('');
+        const allP = allE ? Math.round((allS / allE) * 100) : null;
+        const totalLate = shown.reduce((a, r) => a + r._late, 0);
+        tfoot.innerHTML = `<tr><td class="sticky-col-1 foot-label">إجمالي الشهر</td><td class="sticky-col-2"></td><td class="sticky-col-3"></td>` +
+            `<td class="foot-cell"><span class="late-badge ${totalLate ? 'some' : 'zero'}">${totalLate}</span></td>` +
+            `<td class="foot-cell" title="نسبة الالتزام في ${selectedYear} للعقود المعروضة"><b class="rate-badge ${rateCls(allP)}">${allP === null ? '—' : allP + '%'}</b></td>` +
+            monthCells + `<td></td></tr>`;
+    }
     return base;
 }
 

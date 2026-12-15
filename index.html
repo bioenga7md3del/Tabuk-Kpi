@@ -41,9 +41,10 @@
             </div>
         </div>
         <div class="nav-links">
-            <div class="nav-item active" onclick="window.switchTab('table')">الرئيسية</div>
-            <div class="nav-item" onclick="window.switchTab('contracts')">إدارة العقود</div>
-            <div class="nav-item" onclick="window.switchTab('contractors')">المقاولين</div>
+            <div class="nav-item active" data-tab="table" onclick="window.switchTab('table')">الرئيسية</div>
+            <div class="nav-item" data-tab="kpi" onclick="window.switchTab('kpi')">المؤشرات</div>
+            <div class="nav-item" data-tab="contracts" onclick="window.switchTab('contracts')">إدارة العقود</div>
+            <div class="nav-item" data-tab="contractors" onclick="window.switchTab('contractors')">المقاولين</div>
         </div>
         <div class="nav-user">
             <div class="user-chip"><span class="user-dot"></span><span id="userRoleDisplay"></span></div>
@@ -145,10 +146,27 @@
                 <table id="mainTable">
                     <thead><tr id="headerRow"></tr></thead>
                     <tbody id="tableBody"></tbody>
+                    <tfoot id="tableFoot"></tfoot>
                 </table>
             </div>
             <!-- عرض الكروت على الشاشات الصغيرة (الموبايل) -->
             <div id="mobileList" class="mobile-list"></div>
+        </div>
+
+        <!-- المؤشرات -->
+        <div id="tab-kpi" class="tab-content">
+            <div class="toolbar-section">
+                <label class="k-label" for="kpiYear">السنة</label>
+                <select id="kpiYear" class="form-control k-select" onchange="window.renderKpiTab()"></select>
+                <label class="k-label" for="kpiType">النوع</label>
+                <select id="kpiType" class="form-control k-select" onchange="window.renderKpiTab()">
+                    <option value="all">كل الأنواع</option>
+                    <option value="طبي">طبي</option>
+                    <option value="غير طبي">غير طبي</option>
+                </select>
+                <span class="k-sla" id="kpiSla"></span>
+            </div>
+            <div id="kpiContent"></div>
         </div>
 
         <!-- إدارة العقود -->

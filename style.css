@@ -212,6 +212,18 @@ td.hl-claim { outline: 3px solid var(--brand); outline-offset: -3px; background:
 .late-badge.zero { background: #e3f6ec; color: #1a7f4b; }
 .late-badge.some { background: #fde4e1; color: #c0392b; }
 
+/* نسبة الالتزام وصف الإجمالي */
+.rate-badge { display: inline-block; min-width: 42px; padding: 2px 8px; border-radius: 10px; font-weight: 800; font-size: 12px; background: #eef1f6; color: var(--muted); }
+.rate-badge.rate-good { background: #e3f6ec; color: #1a7f4b; }
+.rate-badge.rate-mid { background: #fff1dc; color: #a35a00; }
+.rate-badge.rate-bad { background: #fde4e1; color: #c0392b; }
+tfoot td { position: sticky; bottom: 0; z-index: 60; background: #eef3fa; border-top: 2px solid #c9d5e6; height: 52px; font-weight: 700; }
+tfoot td.sticky-col-1, tfoot td.sticky-col-2, tfoot td.sticky-col-3 { z-index: 105; background: #eef3fa; }
+tfoot .foot-label { color: var(--brand-dark); font-weight: 800; }
+.foot-cell small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; font-weight: 600; }
+tbody tr:hover td.foot-cell { background: inherit; }
+.m-badges { display: flex; gap: 6px; align-items: center; flex: none; }
+
 /* دليل الرموز */
 #kpi-legend { flex-wrap: wrap; gap: 8px 18px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 10px; font-size: 12.5px; justify-content: center; border-radius: var(--radius); box-shadow: var(--shadow); }
 .legend-item { display: flex; align-items: center; gap: 7px; font-weight: 600; color: #4a5568; }
@@ -241,6 +253,63 @@ td.hl-claim { outline: 3px solid var(--brand); outline-offset: -3px; background:
 @media (max-width: 700px) {
     .table-wrapper { display: none; }
     .mobile-list { display: grid; gap: 10px; }
+}
+
+/* ================= تاب المؤشرات ================= */
+.k-label { font-weight: 700; color: var(--secondary); font-size: 12.5px; }
+.k-select { flex: 0 0 auto; min-width: 140px; }
+.k-sla { margin-inline-start: auto; color: var(--muted); font-size: 12px; font-weight: 600; }
+.k-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.k-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.k-big { font-size: 28px; font-weight: 800; color: var(--secondary); line-height: 1.15; }
+.k-lbl { font-weight: 800; color: var(--secondary); font-size: 13px; }
+.k-tile small, .k-hint, .k-sub, .k-foot { color: var(--muted); font-size: 11.5px; }
+.k-hint { margin: -4px 0 10px; }
+.k-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.k-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; min-width: 0; }
+.k-panel h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; color: var(--secondary); }
+.k-empty { color: var(--muted); padding: 18px; text-align: center; font-weight: 700; }
+.k-good-t { color: #1a7f4b !important; } .k-mid-t { color: #b45f06 !important; } .k-bad-t { color: #c0392b !important; } .k-none-t { color: var(--muted); }
+.k-good { background: #22a06b; } .k-mid { background: #f0a43a; } .k-bad { background: #d9534f; } .k-none { background: #cfd6e2; }
+.k-table { width: 100%; min-width: 0; border-collapse: collapse; }
+.k-table th { position: static; background: #f6f8fb; color: var(--muted); font-size: 11.5px; padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: center; min-width: 0 !important; max-width: none !important; white-space: nowrap; }
+.k-table td { height: auto; padding: 8px 6px; font-size: 12.5px; border-bottom: 1px solid #f0f2f6; }
+.k-table tbody tr:hover td { background: #f8fafd; }
+.k-table .k-name { text-align: right; font-weight: 700; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-table .k-name small { display: block; color: var(--muted); font-weight: 600; font-size: 11px; }
+.k-table .k-num small { display: block; color: var(--muted); font-size: 10.5px; }
+.k-table .k-note { text-align: right; color: #4a5568; }
+.k-rank { color: var(--muted); font-weight: 800; width: 28px; }
+.k-bar { height: 5px; background: #eef1f6; border-radius: 4px; overflow: hidden; margin: 3px auto 0; max-width: 90px; }
+.k-bar > i { display: block; height: 100%; border-radius: 4px; }
+.k-trend { display: flex; align-items: flex-end; gap: 6px; height: 200px; padding-top: 6px; }
+.k-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; min-width: 0; }
+.k-col-bar { flex: 1; width: 100%; max-width: 38px; background: #f1f4f9; border-radius: 6px; display: flex; align-items: flex-end; overflow: hidden; }
+.k-col-bar > i { display: block; width: 100%; border-radius: 6px 6px 0 0; }
+.k-col-v { font-size: 11px; font-weight: 800; color: var(--secondary); }
+.k-col-l { font-size: 10.5px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.k-hrow { display: grid; grid-template-columns: 110px 1fr 48px; gap: 10px; align-items: center; margin: 8px 0; font-size: 12.5px; font-weight: 700; }
+.k-hrow b { text-align: left; }
+.k-hbar { height: 12px; background: #f1f4f9; border-radius: 6px; overflow: hidden; }
+.k-hbar > i { display: block; height: 100%; border-radius: 6px; }
+.k-a1 { background: #f5c542; } .k-a2 { background: #f0a43a; } .k-a3 { background: #e07a3a; } .k-a4 { background: #c0392b; }
+.k-sub { margin: -4px 0 10px 0; padding-inline-start: 120px; }
+.k-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.k-stage { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 12px 6px; background: #f8fafc; border-radius: 10px; }
+.k-stage b { font-size: 18px; color: var(--secondary); }
+.k-stage span:not(.pill) { font-weight: 700; font-size: 12px; color: var(--secondary); }
+.k-stage small { color: var(--muted); font-size: 11px; }
+.k-foot { margin: 6px 4px 24px; line-height: 1.8; }
+@media (max-width: 700px) {
+    .k-grid { grid-template-columns: 1fr; }
+    .k-summary { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .k-tile { padding: 10px 12px; }
+    .k-big { font-size: 22px; }
+    .k-hrow { grid-template-columns: 90px 1fr 40px; }
+    .k-sub { padding-inline-start: 0; }
+    .k-trend { height: 160px; gap: 3px; }
+    .k-col-l { font-size: 9px; }
+    .k-table .k-name { max-width: 130px; }
 }
 
 /* ================= البطاقات (العقود والمقاولين) ================= */
