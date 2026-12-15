@@ -7,7 +7,6 @@
 <title>نظام متابعة العقود والمستخلصات - KPI</title>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
 <link rel="stylesheet" href="style.css">
@@ -97,14 +96,12 @@
 
         <!-- الإحصائيات -->
         <div class="stats-grid">
-            <div class="stat-card"><div class="stat-ic ic-blue"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><span class="stat-number" id="countContracts">0</span><span class="stat-label">إجمالي العقود</span></div></div>
-            <div class="stat-card"><div class="stat-ic ic-green"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div><div><span class="stat-number" id="countActive">0</span><span class="stat-label">عقود سارية</span></div></div>
-            <div class="stat-card"><div class="stat-ic ic-grey"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div><div><span class="stat-number" id="countExpired">0</span><span class="stat-label">عقود منتهية</span></div></div>
+            <div class="stat-card stat-click" data-filter="" onclick="window.setCardFilter(null)" title="عرض كل العقود"><div class="stat-ic ic-blue"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><span class="stat-number" id="countContracts">0</span><span class="stat-label">إجمالي العقود</span></div></div>
+            <div class="stat-card stat-click" data-filter="active" onclick="window.setCardFilter('active')" title="عرض العقود السارية فقط"><div class="stat-ic ic-green"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div><div><span class="stat-number" id="countActive">0</span><span class="stat-label">عقود سارية</span></div></div>
+            <div class="stat-card stat-click" data-filter="expired" onclick="window.setCardFilter('expired')" title="عرض العقود المنتهية فقط"><div class="stat-ic ic-grey"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div><div><span class="stat-number" id="countExpired">0</span><span class="stat-label">عقود منتهية</span></div></div>
             <div class="stat-card"><div class="stat-ic ic-teal"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg></div><div><span class="stat-number" id="countHospitals">0</span><span class="stat-label">المستشفيات</span></div></div>
-            <div class="stat-card stat-danger"><div class="stat-ic ic-red"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div><span class="stat-number" id="countLate">0</span><span class="stat-label">متأخرات</span></div></div>
-            <div class="stat-card"><div class="stat-ic ic-blue"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><div><span class="stat-number" id="complianceRate">0%</span><span class="stat-label">نسبة الامتثال</span></div></div>
-            <div class="stat-card stat-chart"><canvas id="kpiChart"></canvas></div>
-        </div>
+            <div class="stat-card stat-danger stat-click" data-filter="late" onclick="window.setCardFilter('late')" title="عرض العقود المتأخرة فقط"><div class="stat-ic ic-red"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div><span class="stat-number" id="countLate">0</span><span class="stat-label">متأخرات</span></div></div>
+            <div class="stat-card"><div class="stat-ic ic-blue"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><div><span class="stat-number" id="complianceRate">0%</span><span class="stat-label">نسبة الامتثال</span></div></div>        </div>
 
         <!-- التاب الرئيسي: الجدول -->
         <div id="tab-table" class="tab-content active">
@@ -126,6 +123,10 @@
                     <option value="returned">مرتجع</option>
                     <option value="received">تم استلام الشحنة</option>
                 </select>
+                <select id="sortBy" class="form-control" onchange="window.refreshView()" title="ترتيب العقود">
+                    <option value="name">ترتيب بالاسم</option>
+                    <option value="late">الأكثر تأخيرًا أولاً</option>
+                </select>
                 <button class="btn btn-ghost btn-sm" onclick="window.clearFilters()" title="مسح كل الفلاتر">مسح الفلاتر</button>
             </div>
 
@@ -133,8 +134,12 @@
 
             <div class="table-meta">
                 <div id="yearTabs" class="year-tabs-container"></div>
-                <div id="resultCount" class="result-count"></div>
+                <div class="table-meta-end">
+                    <div id="resultCount" class="result-count"></div>
+                    <button class="btn btn-outline btn-sm" onclick="window.toggleLegend()">دليل الرموز</button>
+                </div>
             </div>
+            <div id="kpi-legend" style="display:none;"></div>
 
             <div class="table-wrapper">
                 <table id="mainTable">
@@ -142,6 +147,8 @@
                     <tbody id="tableBody"></tbody>
                 </table>
             </div>
+            <!-- عرض الكروت على الشاشات الصغيرة (الموبايل) -->
+            <div id="mobileList" class="mobile-list"></div>
         </div>
 
         <!-- إدارة العقود -->

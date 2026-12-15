@@ -176,9 +176,9 @@ export function renderYearTabs(contracts, selectedYear) {
     container.innerHTML = html;
 }
 
+// دليل الرموز: يتملأ مرة واحدة، ويظهر/يختفي بزرار "دليل الرموز"
 function renderLegend() {
-    const table = document.getElementById('mainTable'); if (!table || document.getElementById('kpi-legend')) return;
-    const div = document.createElement('div'); div.id = 'kpi-legend';
+    const div = document.getElementById('kpi-legend'); if (!div || div.dataset.ready) return;
     const pill = (cls, icon, label) => `<div class="legend-item"><span class="pill ${cls}">${svg(icon)}</span><span>${label}</span></div>`;
     div.innerHTML =
         Object.entries(STAGES).map(([k, S]) => pill('st-' + k, S.icon, S.label)).join('') +
@@ -188,10 +188,97 @@ function renderLegend() {
         `<div class="legend-item"><div class="legend-box" style="background:#f6eefb;border-bottom:3px solid #a66bc4"></div><span>تمديد 10%</span></div>` +
         `<div class="legend-item"><div class="legend-box" style="background:#eaf3fd;border-bottom:3px solid #4f7aa8"></div><span>شراء مباشر</span></div>` +
         `<div class="legend-item"><div class="legend-box" style="background:#f8fafc;border:1px solid #e4e8ef"></div><span>قبل بداية العقد</span></div>`;
-    table.parentNode.parentNode.insertBefore(div, table.parentNode.nextSibling);
+    div.dataset.ready = '1';
+}
+window.toggleLegend = function() {
+    const div = document.getElementById('kpi-legend'); if (!div) return;
+    div.style.display = (div.style.display === 'none') ? 'flex' : 'none';
+};
+
+// مجموعة حالة العقد: سارية (ساري / قرب الانتهاء / تمديد) أو منتهية (الباقي)
+export function contractGroup(r) {
+    const t = getContractStatus(r.startDate, r.endDate).text;
+    return (t.includes('ساري') || t.includes('تمديد') || t.includes('وشك')) ? 'active' : 'expired';
+}
+const CARD_FILTER_LABELS = { late: 'المتأخرة', active: 'السارية', expired: 'المنتهية' };
+
+const AR_M = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+// تواريخ فترات العقد (بداية، ختامية، نهاية، تمديد)
+function contractDates(row) {
+    const start = new Date(row.startDate); start.setDate(1); start.setHours(0,0,0,0);
+    const end = new Date(row.endDate); end.setDate(1); end.setHours(0,0,0,0);
+    const closing = new Date(end); closing.setMonth(closing.getMonth() - 5);
+    const ext = new Date(end); ext.setMonth(ext.getMonth() + 6);
+    return { start, end, closing, ext };
+}
+
+// عدد الشهور المتأخرة (المنتهية وغير المرفوعة) للعقد
+function countLate(row, monthNames, currentMonthStart, start) {
+    let late = 0;
+    (row.months || []).forEach((m, idx) => {
+        const mName = monthNames[idx]; if (!mName || !m) return;
+        const [mAr, mYear] = mName.split(' '); const mIdx = AR_M.indexOf(mAr);
+        if (mIdx < 0) return;
+        const cellDate = new Date(parseInt(mYear), mIdx, 1);
+        if (cellDate >= start && cellDate < currentMonthStart && m.financeStatus === 'late') late++;
+    });
+    return late;
+}
+
+// بيانات خلية شهر واحد (تُستخدم في الجدول وفي كروت الموبايل)
+function buildCell(row, col, d, ctx) {
+    const { currentMonthStart, userRole, canEditFunc, sClaim, sStage } = ctx;
+    const idx = col.index;
+    const md = (row.months && row.months[idx]) ? row.months[idx] : { financeStatus: 'late' };
+    const [mAr, mYear] = col.name.split(' ');
+    const cellDate = new Date(parseInt(mYear), AR_M.indexOf(mAr), 1);
+
+    const isBeforeContract = cellDate < d.start;
+    const isDirectPurchase = cellDate > d.ext;
+    const isDuringExtension = cellDate > d.end && cellDate <= d.ext;
+    const isClosingPeriod = cellDate > d.closing && cellDate <= d.end;
+    const isCurrentMonth = cellDate.getTime() === currentMonthStart.getTime();
+
+    let periodLabel = "";
+    if (isDirectPurchase) periodLabel = "\n(شراء مباشر)";
+    else if (isDuringExtension) periodLabel = "\n(فترة تمديد 10%)";
+    else if (isClosingPeriod) periodLabel = "\n(فترة ختامية)";
+
+    const stage = getStage(md);
+    let pillCls = 'st-late', icon = 'x', sub = '', ti = 'لم يرفع' + periodLabel;
+    if (stage) {
+        pillCls = 'st-' + stage; icon = STAGES[stage].icon;
+        sub = md.claimNum || md.extractNo || '';
+        ti = cellTip(md, stage) + periodLabel;
+    } else if (isBeforeContract) {
+        pillCls = 'st-closed'; icon = 'dash'; ti = 'قبل بداية العقد (مغلق)';
+    }
+    if (isCurrentMonth) {
+        ti += (ti ? '\n' : '') + 'الشهر الجاري — القيد مقفل للتعديل حتى نهايته';
+        if (!sub) sub = 'مقفل';
+    }
+
+    const classes = ['cell'];
+    if (isBeforeContract) classes.push('per-before');
+    else if (isDirectPurchase) classes.push('per-direct');
+    else if (isDuringExtension) classes.push('per-ext');
+    else if (isClosingPeriod) classes.push('per-closing');
+    if (isCurrentMonth) classes.push('cur-month');
+    if (sClaim !== "" && [md.claimNum, md.receiptNum, md.extractNo, md.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim))) classes.push('hl-claim');
+
+    const canClick = (userRole !== 'viewer') && canEditFunc(userRole, row.type) && !isBeforeContract && !isCurrentMonth;
+    // من لا يملك التعديل يقدر يفتح التفاصيل للقراءة فقط (مفيد على الموبايل حيث لا يظهر التلميح)
+    const canView = !canClick && !isBeforeContract;
+    if (canClick || canView) classes.push('clickable');
+    const outline = (sStage !== "all" && stage === sStage) ? ` style="box-shadow: inset 0 0 0 2px ${STAGES[sStage].color}"` : '';
+    const clickAttr = canClick ? `onclick="window.handleKpiCell('${row.id}', ${idx})"`
+                    : canView ? `onclick="window.viewKpiCell('${row.id}', ${idx})"` : '';
+    return { classes, outline, clickAttr, ti, pillCls, icon, sub, mAr, isBeforeContract };
 }
 
 // --- Render Table ---
+// ترجع العقود بعد فلاتر البحث (قبل فلتر الكروت) لتُحسب منها الإحصائيات
 export function renderTable(appData, userRole, canEditFunc, selectedYear) {
     const { contracts, contractors, monthNames } = appData;
     const sHosp = document.getElementById('searchHospital')?.value.trim().toLowerCase() || "";
@@ -199,34 +286,41 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
     const sClaim = document.getElementById('searchClaim')?.value.trim().toLowerCase() || "";
     const filter = document.getElementById('typeFilter')?.value || "all";
     const sStage = document.getElementById('stageFilter')?.value || "all";
+    const sortBy = document.getElementById('sortBy')?.value || "name";
+    const cardFilter = window.cardFilter || null;
     const tbody = document.getElementById('tableBody');
     const hRow = document.getElementById('headerRow');
+    const mobile = document.getElementById('mobileList');
 
     if (!tbody || !hRow) return;
     renderLegend();
 
-    const arMonths = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
     const now = new Date(); const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const currentMonthName = `${arMonths[now.getMonth()]} ${now.getFullYear()}`;
+    const currentMonthName = `${AR_M[now.getMonth()]} ${now.getFullYear()}`;
 
-    const filteredColumns = []; 
+    const filteredColumns = [];
     if (monthNames) monthNames.forEach((mName, i) => { if (mName.includes(selectedYear)) filteredColumns.push({ name: mName, index: i }); });
 
     let hHTML = `<th class="sticky-col-1">اسم العقد</th><th class="sticky-col-2">النوع</th><th class="sticky-col-3">المقاول</th><th style="min-width:56px">تأخير</th>`;
-    if (filteredColumns.length > 0) filteredColumns.forEach(col => hHTML += `<th class="${col.name === currentMonthName ? 'th-current' : ''}" style="min-width:90px">${col.name}</th>`); else hHTML += `<th>-</th>`;
+    if (filteredColumns.length > 0) filteredColumns.forEach(col => hHTML += `<th class="${col.name === currentMonthName ? 'th-current' : ''}" style="min-width:92px">${col.name}</th>`); else hHTML += `<th>-</th>`;
     hHTML += `<th style="min-width:160px">ملاحظات</th>`;
     hRow.innerHTML = hHTML;
 
     tbody.innerHTML = '';
+    if (mobile) mobile.innerHTML = '';
     let rows = Object.entries(contracts).map(([id, val]) => ({...val, id}));
 
     if (userRole === 'medical') rows = rows.filter(r => r.type === 'طبي');
     if (userRole === 'non_medical') rows = rows.filter(r => r.type === 'غير طبي');
 
     const countEl = document.getElementById('resultCount');
-    if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="15" class="empty-state">لا توجد عقود بعد</td></tr>`; if (countEl) countEl.innerText = ''; return []; }
+    const emptyMsg = msg => {
+        tbody.innerHTML = `<tr><td colspan="15" class="empty-state">${msg}</td></tr>`;
+        if (mobile) mobile.innerHTML = `<div class="empty-state">${msg}</div>`;
+    };
+    if (rows.length === 0) { emptyMsg('لا توجد عقود بعد'); if (countEl) countEl.innerText = ''; return []; }
 
-    const filtered = rows.filter(r => {
+    const base = rows.filter(r => {
         const cName = contractors[r.contractorId]?.name || "";
         const cTitle = r.contractName || r.hospital || "";
         const hasClaim = sClaim === "" || (r.months || []).some(m => m && [m.claimNum, m.receiptNum, m.extractNo, m.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim)));
@@ -235,110 +329,69 @@ export function renderTable(appData, userRole, canEditFunc, selectedYear) {
         if (r.startDate) { const startYear = new Date(r.startDate).getFullYear(); if (startYear > selectedYear) showContract = false; }
         return (cTitle).toLowerCase().includes(sHosp) && cName.toLowerCase().includes(sCont) && (filter === 'all' || r.type === filter) && hasClaim && hasStage && showContract;
     });
+    base.forEach(r => { r._d = contractDates(r); r._late = countLate(r, monthNames || [], currentMonthStart, r._d.start); });
 
-    if (countEl) countEl.innerText = `عرض ${filtered.length} من ${rows.length} عقد`;
-    if (filtered.length === 0) { tbody.innerHTML = `<tr><td colspan="15" class="empty-state">لا توجد نتائج مطابقة للفلاتر — جرّب "مسح الفلاتر"</td></tr>`; return []; }
+    // فلتر كروت الإحصائيات (متأخرة / سارية / منتهية)
+    const shown = base.filter(r => !cardFilter || (cardFilter === 'late' ? r._late > 0 : contractGroup(r) === cardFilter));
 
-    filtered.sort((a, b) => (a.contractName||a.hospital||"").localeCompare(b.contractName||b.hospital||"", 'ar'));
+    if (countEl) {
+        countEl.innerHTML = `عرض ${shown.length} من ${rows.length} عقد` +
+            (cardFilter ? ` — العقود ${CARD_FILTER_LABELS[cardFilter]} فقط <a class="link-btn" onclick="window.setCardFilter(null)">إلغاء</a>` : '');
+    }
+    if (shown.length === 0) { emptyMsg('لا توجد نتائج مطابقة للفلاتر — جرّب "مسح الفلاتر"'); return base; }
 
-    filtered.forEach(row => {
+    const byName = (a, b) => (a.contractName||a.hospital||"").localeCompare(b.contractName||b.hospital||"", 'ar');
+    shown.sort(sortBy === 'late' ? ((a, b) => (b._late - a._late) || byName(a, b)) : byName);
+
+    const ctx = { currentMonthStart, userRole, canEditFunc, sClaim, sStage };
+    const mobileHtml = [];
+
+    shown.forEach(row => {
         const cName = contractors[row.contractorId]?.name || "غير معروف";
         const cTitle = row.contractName || row.hospital || "بدون اسم";
-        const contractStartDate = new Date(row.startDate); contractStartDate.setDate(1); contractStartDate.setHours(0,0,0,0);
-        const contractEndDate = new Date(row.endDate); contractEndDate.setDate(1); contractEndDate.setHours(0,0,0,0);
-        const closingPeriodStart = new Date(contractEndDate); closingPeriodStart.setMonth(closingPeriodStart.getMonth() - 5);
-        const extensionEndDate = new Date(contractEndDate); extensionEndDate.setMonth(extensionEndDate.getMonth() + 6);
-
-        let late = 0;
-        if (row.months && monthNames) {
-             row.months.forEach((m, idx) => {
-                const mName = monthNames[idx]; if (!mName || !m) return;
-                const [mAr, mYear] = mName.split(' '); const mIdx = arMonths.indexOf(mAr);
-                if (mIdx > -1) {
-                    const cellDate = new Date(parseInt(mYear), mIdx, 1);
-                    const isEnded = cellDate < currentMonthStart;
-                    if (cellDate >= contractStartDate && isEnded && m.financeStatus === 'late') {
-                        late++;
-                    }
-                }
-            });
-        }
-        
+        const late = row._late;
         const st = getContractStatus(row.startDate, row.endDate);
         const valFmt = row.value ? Number(row.value).toLocaleString() : '-';
         const contractTip = `رقم العقد: ${row.contractNumber||'-'}\nالقيمة: ${valFmt}\nالبداية: ${row.startDate||'-'}\nالنهاية: ${row.endDate||'-'}\nالحالة: ${st.text}`;
+        const typeCls = row.type === 'طبي' ? 'row-medical' : 'row-non-medical';
+        const tagHtml = `<span class="contract-tag ${row.type==='طبي'?'tag-med':'tag-non'}">${esc(row.type)}</span>`;
+        const lateHtml = `<span class="late-badge ${late > 0 ? 'some' : 'zero'}" title="عدد الشهور المتأخرة">${late}</span>`;
 
         const tr = document.createElement('tr');
-        tr.className = row.type === 'طبي' ? 'row-medical' : 'row-non-medical';
-        
+        tr.className = typeCls;
         let html = `
-            <td class="sticky-col-1">${esc(cTitle)}<div style="margin-top:3px"><span class="badge ${st.badge}" style="font-size:9.5px;">${st.text}</span></div></td>
-            <td class="sticky-col-2" data-tip="${esc(contractTip)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">
-                <span class="contract-tag ${row.type==='طبي'?'tag-med':'tag-non'}">${esc(row.type)}</span>
-            </td>
+            <td class="sticky-col-1"><div class="c-name" title="${esc(cTitle)}">${esc(cTitle)}</div><div style="margin-top:3px"><span class="badge ${st.badge}" style="font-size:9.5px;">${st.text}</span></div></td>
+            <td class="sticky-col-2" data-tip="${esc(contractTip)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">${tagHtml}</td>
             <td class="sticky-col-3">${esc(cName)}</td>
-            <td><span class="late-badge ${late > 0 ? 'some' : 'zero'}">${late}</span></td>
+            <td>${lateHtml}</td>
         `;
 
+        const mCells = [];
         if (filteredColumns.length > 0) {
             filteredColumns.forEach(col => {
-                const originalIndex = col.index;
-                const md = (row.months && row.months[originalIndex]) ? row.months[originalIndex] : {financeStatus:'late'};
-                const [mAr, mYear] = col.name.split(' '); const mIdx = arMonths.indexOf(mAr);
-                const cellDate = new Date(parseInt(mYear), mIdx, 1);
-                
-                const isBeforeContract = cellDate < contractStartDate;
-                const isDirectPurchase = cellDate > extensionEndDate;
-                const isDuringExtension = cellDate > contractEndDate && cellDate <= extensionEndDate;
-                const isClosingPeriod = cellDate > closingPeriodStart && cellDate <= contractEndDate;
-                const isCurrentMonth = cellDate.getTime() === currentMonthStart.getTime();
-
-                let periodLabel = "";
-                if (isDirectPurchase) periodLabel = "\n(شراء مباشر)";
-                else if (isDuringExtension) periodLabel = "\n(فترة تمديد 10%)";
-                else if (isClosingPeriod) periodLabel = "\n(فترة ختامية)";
-
-                const stage = getStage(md);
-                let pillCls = 'st-late', icon = 'x', sub = '', ti = 'لم يرفع' + periodLabel;
-                if (stage) {
-                    pillCls = 'st-' + stage; icon = STAGES[stage].icon;
-                    sub = md.claimNum || md.extractNo || '';
-                    ti = cellTip(md, stage) + periodLabel;
-                } else if (isBeforeContract) {
-                    pillCls = 'st-closed'; icon = 'dash'; ti = 'قبل بداية العقد (مغلق)';
+                const c = buildCell(row, col, row._d, ctx);
+                html += `<td class="${c.classes.join(' ')}"${c.outline} ${c.clickAttr} data-tip="${esc(c.ti)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">` +
+                        `<span class="pill ${c.pillCls}">${svg(c.icon)}</span>${c.sub ? `<span class="cell-sub">${esc(c.sub)}</span>` : ''}</td>`;
+                if (!c.isBeforeContract) {
+                    mCells.push(`<div class="m-cell ${c.classes.filter(x => x !== 'cell').join(' ')}" ${c.clickAttr}>` +
+                        `<span class="m-month">${esc(c.mAr)}</span><span class="pill ${c.pillCls}">${svg(c.icon)}</span></div>`);
                 }
-                if (isCurrentMonth) {
-                    ti += (ti ? '\n' : '') + 'الشهر الجاري — القيد مقفل للتعديل حتى نهايته';
-                    if (!sub) sub = 'مقفل';
-                }
-
-                const classes = ['cell'];
-                if (isBeforeContract) classes.push('per-before');
-                else if (isDirectPurchase) classes.push('per-direct');
-                else if (isDuringExtension) classes.push('per-ext');
-                else if (isClosingPeriod) classes.push('per-closing');
-                if (isCurrentMonth) classes.push('cur-month');
-                if (sClaim !== "" && [md.claimNum, md.receiptNum, md.extractNo, md.reviewerName].some(v => v && v.toString().toLowerCase().includes(sClaim))) classes.push('hl-claim');
-
-                const canClick = (userRole !== 'viewer') && canEditFunc(userRole, row.type) && !isBeforeContract && !isCurrentMonth;
-                // من لا يملك التعديل يقدر يفتح التفاصيل للقراءة فقط (مفيد على الموبايل حيث لا يظهر التلميح)
-                const canView = !canClick && !isBeforeContract;
-                if (canClick || canView) classes.push('clickable');
-                const outline = (sStage !== "all" && stage === sStage) ? ` style="box-shadow: inset 0 0 0 2px ${STAGES[sStage].color}"` : '';
-                const clickAttr = canClick ? `onclick="window.handleKpiCell('${row.id}', ${originalIndex})"`
-                                : canView ? `onclick="window.viewKpiCell('${row.id}', ${originalIndex})"` : '';
-
-                html += `<td class="${classes.join(' ')}"${outline} ${clickAttr} data-tip="${esc(ti)}" onmousemove="window.showTooltip(event, this.dataset.tip)" onmouseleave="window.hideTooltip()">` +
-                        `<span class="pill ${pillCls}">${svg(icon)}</span>${sub ? `<span class="cell-sub">${esc(sub)}</span>` : ''}</td>`;
             });
         } else { html += `<td>-</td>`; }
-        
+
         const canEditNote = (userRole !== 'viewer') && canEditFunc(userRole, row.type);
         html += `<td onclick="${canEditNote ? `window.editNote('${row.id}')` : ''}" style="cursor:${canEditNote?'pointer':'default'}; font-size:11.5px; text-align:right; color:#4a5568;">${esc(row.notes||'')}</td>`;
         tr.innerHTML = html;
         tbody.appendChild(tr);
+
+        mobileHtml.push(`<div class="m-card ${typeCls}">
+            <div class="m-head"><div class="m-title">${esc(cTitle)}</div>${lateHtml}</div>
+            <div class="m-sub">${tagHtml}<span class="badge ${st.badge}">${st.text}</span><span>${esc(cName)}</span></div>
+            <div class="m-grid">${mCells.join('') || '<div class="m-empty">لا توجد شهور في هذه السنة</div>'}</div>
+        </div>`);
     });
-    return filtered;
+    if (mobile) mobile.innerHTML = mobileHtml.join('');
+    return base;
 }
 
 // --- Render Cards ---
@@ -473,7 +526,7 @@ export function updateStats(rows, appData, selectedYear) {
     });
 
     let active = 0, expired = 0;
-    rows.forEach(r => { const st = getContractStatus(r.startDate, r.endDate); if(st.text.includes('ساري') || st.text.includes('تمديد') || st.text.includes('وشك')) active++; else expired++; });
+    rows.forEach(r => { if (contractGroup(r) === 'active') active++; else expired++; });
 
     const elHosp = document.getElementById('countHospitals'); if (elHosp) elHosp.innerText = new Set(rows.map(r => (r.contractName || r.hospital || '').trim()).filter(Boolean)).size;
     const elCont = document.getElementById('countContracts'); if (elCont) elCont.innerText = rows.length;
@@ -481,8 +534,8 @@ export function updateStats(rows, appData, selectedYear) {
     const elActive = document.getElementById('countActive'); if (elActive) elActive.innerText = active;
     const elExpired = document.getElementById('countExpired'); if (elExpired) elExpired.innerText = expired;
     const elComp = document.getElementById('complianceRate'); if(elComp) elComp.innerText = effectiveTotalCells > 0 ? Math.round((totalSubmitted/effectiveTotalCells)*100)+'%' : '0%';
-    const ctx = document.getElementById('kpiChart')?.getContext('2d');
-    if (ctx) { if(window.myChart) window.myChart.destroy(); window.myChart = new Chart(ctx, { type: 'doughnut', data: { labels:['مرفوع','متأخر'], datasets:[{data:[totalSubmitted, effectiveTotalCells-totalSubmitted], backgroundColor:['#27ae60','#c0392b']}] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } }); }
+    // تمييز كارت الفلتر النشط
+    document.querySelectorAll('.stat-click').forEach(el => el.classList.toggle('active', (el.dataset.filter || null) === (window.cardFilter || null) && !!window.cardFilter));
 }
 
 export function checkNotifications(contracts) {

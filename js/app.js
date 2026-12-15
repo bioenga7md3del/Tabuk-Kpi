@@ -184,7 +184,16 @@ window.setStageFilter = function(stage) {
     refreshView();
 };
 
+// فلترة من كروت الإحصائيات (متأخرات / سارية / منتهية)؛ الضغط مرة تانية يلغي الفلتر
+window.cardFilter = null;
+window.setCardFilter = function(f) {
+    window.cardFilter = (!f || window.cardFilter === f) ? null : f;
+    if (window.cardFilter) window.switchTab('table');
+    refreshView();
+};
+
 window.clearFilters = function() {
+    window.cardFilter = null;
     ['searchHospital', 'searchContractor', 'searchClaim'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     const sf = document.getElementById('stageFilter'); if (sf) sf.value = 'all';
     const tf = document.getElementById('typeFilter'); if (tf && !tf.disabled) tf.value = 'all';
@@ -747,7 +756,17 @@ window.prepareMonthsUpdate = async function() {
 };
 
 window.systemReset = async function() {
-    const { isConfirmed } = await Swal.fire({ title: 'تهيئة النظام؟', text: "سيتم حذف كل شيء!", icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'نعم' });
+    if (window.userRole !== 'super') return;
+    const { isConfirmed } = await Swal.fire({
+        title: 'ضبط النظام وحذف كل البيانات؟',
+        html: 'سيتم <b>حذف كل العقود والمقاولين والشهور نهائيًا</b> ولا يمكن التراجع.<br>يُفضَّل تحميل نسخة احتياطية أولاً.<br><br>للتأكيد اكتب كلمة <b>حذف</b>:',
+        icon: 'warning', input: 'text', inputPlaceholder: 'حذف',
+        showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'حذف كل البيانات', cancelButtonText: 'إلغاء',
+        preConfirm: v => {
+            if (String(v || '').trim() !== 'حذف') { Swal.showValidationMessage('اكتب كلمة "حذف" بالظبط للتأكيد'); return false; }
+            return true;
+        }
+    });
     if (isConfirmed) {
         await DB.saveData('app_db_v2', { contracts: {}, contractors: {}, monthNames: [] });
         location.reload();
